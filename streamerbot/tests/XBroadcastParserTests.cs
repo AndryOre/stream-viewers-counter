@@ -3,84 +3,106 @@ using Xunit;
 
 public class XBroadcastParserTests
 {
-    private static string Fixture(string name)
+    internal static string Fixture(string name)
     {
         return File.ReadAllText(Path.Combine(System.AppContext.BaseDirectory, "fixtures", name));
     }
 
     [Fact]
-    public void LiveProfileYieldsRunningBroadcastId()
+    public void LiveTimelineYieldsEachBroadcastIdOnce()
     {
-        Assert.Equal("2BlQqLoZXadyVk", XBroadcastParser.FindRunningBroadcastId(Fixture("x-profile-live.html")));
+        Assert.Equal(new[] { "2qVaMYJNnWpNRY" }, XBroadcastParser.FindBroadcastIds(Fixture("x-timeline-live.json")));
     }
 
     [Fact]
-    public void LiveBroadcastPageYieldsWatching()
+    public void OfflineTimelineYieldsNoIds()
     {
-        Assert.Equal(213, XBroadcastParser.ParseWatching(Fixture("x-broadcast-live.html")));
-    }
-
-    [Fact]
-    public void LiveBroadcastPageYieldsBroadcastId()
-    {
-        Assert.Equal("2BlQqLoZXadyVk", XBroadcastParser.FindRunningBroadcastId(Fixture("x-broadcast-live.html")));
-    }
-
-    [Fact]
-    public void OfflineProfileHasNoBroadcast()
-    {
-        var html = Fixture("x-profile-offline.html");
-        Assert.Null(XBroadcastParser.FindRunningBroadcastId(html));
-        Assert.Null(XBroadcastParser.ParseWatching(html));
-    }
-
-    [Fact]
-    public void ProfileFixturesAreRecognisedAsProfilePages()
-    {
-        Assert.True(XBroadcastParser.IsProfilePage(Fixture("x-profile-live.html")));
-        Assert.True(XBroadcastParser.IsProfilePage(Fixture("x-profile-offline.html")));
-        Assert.False(XBroadcastParser.IsProfilePage("<html>login wall</html>"));
-        Assert.False(XBroadcastParser.IsProfilePage(null));
-    }
-
-    [Fact]
-    public void PicksRunningAmongSeveralBroadcasts()
-    {
-        var html = "{\\\"broadcast_id\\\":\\\"OLD1\\\",\\\"state\\\":\\\"Ended\\\",\\\"total_watching\\\":0}"
-            + "{\\\"broadcast_id\\\":\\\"LIVE2\\\",\\\"state\\\":\\\"Running\\\",\\\"total_watching\\\":7}"
-            + "{\\\"broadcast_id\\\":\\\"OLD3\\\",\\\"state\\\":\\\"Ended\\\",\\\"total_watching\\\":0}";
-        Assert.Equal("LIVE2", XBroadcastParser.FindRunningBroadcastId(html));
-    }
-
-    [Fact]
-    public void OnlyEndedBroadcastsMeansNone()
-    {
-        var html = "{\\\"broadcast_id\\\":\\\"OLD1\\\",\\\"state\\\":\\\"Ended\\\"}";
-        Assert.Null(XBroadcastParser.FindRunningBroadcastId(html));
-    }
-
-    [Fact]
-    public void UnescapedJsonIsAlsoParsed()
-    {
-        var html = "{\"broadcast_id\":\"ABC\",\"state\":\"Running\",\"total_watching\":42}";
-        Assert.Equal("ABC", XBroadcastParser.FindRunningBroadcastId(html));
-        Assert.Equal(42, XBroadcastParser.ParseWatching(html));
+        Assert.Empty(XBroadcastParser.FindBroadcastIds(Fixture("x-timeline-offline.json")));
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("<html><body>garbage {\\\"broadcast_id\\\":")]
-    [InlineData("\\\"total_watching\\\":abc")]
-    public void MalformedInputYieldsNull(string html)
+    [InlineData("{\"data\":{}}")]
+    [InlineData("<html>login wall</html>")]
+    [InlineData("{\"errors\":[{\"message\":\"Query not found\"}]}")]
+    public void UnrecognisedTimelineYieldsNull(string json)
     {
-        Assert.Null(XBroadcastParser.FindRunningBroadcastId(html));
-        Assert.Null(XBroadcastParser.ParseWatching(html));
+        Assert.Null(XBroadcastParser.FindBroadcastIds(json));
+    }
+
+    [Fact]
+    public void TruncatedDisplayUrlIsIgnored()
+    {
+        var json = "{\"profile_user_originals_timeline\":{\"timeline\":{\"instructions\":["
+            + "{\"display_url\":\"x.com/i/broadcasts/2…\",\"full_text\":\"https://x.com/i/broadcasts/2…\"},"
+            + "{\"expanded_url\":\"https://x.com/i/broadcasts/1LinkedBroadcast\"}]}}}";
+        Assert.Equal(new[] { "1LinkedBroadcast" }, XBroadcastParser.FindBroadcastIds(json));
+    }
+
+    [Fact]
+    public void RunningBroadcastIsParsed()
+    {
+        var broadcast = XBroadcastParser.ParseBroadcast(Fixture("x-show-running.json"));
+        Assert.Equal("RUNNING", broadcast.State);
+        Assert.Equal("serudda", broadcast.Username);
+        Assert.Equal(38, broadcast.Watching);
+        Assert.True(broadcast.IsRunningFor("Serudda"));
+    }
+
+    [Fact]
+    public void EndedBroadcastDoesNotCountDespiteWatching()
+    {
+        var broadcast = XBroadcastParser.ParseBroadcast(Fixture("x-show-ended.json"));
+        Assert.Equal(338, broadcast.Watching);
+        Assert.False(broadcast.IsRunningFor("serudda"));
+    }
+
+    [Fact]
+    public void AnotherUsersBroadcastDoesNotCount()
+    {
+        var broadcast = XBroadcastParser.ParseBroadcast(Fixture("x-show-running.json"));
+        Assert.False(broadcast.IsRunningFor("jack"));
+    }
+
+    [Fact]
+    public void MissingBroadcastIsRecognisedButNotRunning()
+    {
+        var broadcast = XBroadcastParser.ParseBroadcast("{\"broadcasts\":{\"1zzz\":{}}}");
+        Assert.False(broadcast.IsRunningFor("serudda"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("<html></html>")]
+    [InlineData("{\"errors\":[]}")]
+    public void UnrecognisedBroadcastResponseYieldsNull(string json)
+    {
+        Assert.Null(XBroadcastParser.ParseBroadcast(json));
     }
 
     [Fact]
     public void WatchingOverflowYieldsNull()
     {
-        Assert.Null(XBroadcastParser.ParseWatching("\"total_watching\":99999999999999"));
+        var json = "{\"broadcasts\":{\"a\":{\"total_watching\":\"99999999999999\"}}}";
+        Assert.Null(XBroadcastParser.ParseBroadcast(json).Watching);
+    }
+
+    [Fact]
+    public void BundleYieldsQueryIdAndVariableNames()
+    {
+        var query = XBroadcastParser.ParseQuery(Fixture("x-bundle.js"));
+        Assert.Equal("oJLRcC_ZBbFJo4pNLZknHA", query.Id);
+        Assert.Contains("__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider", query.VariableNames);
+        Assert.Contains("__relay_internal__pv__timelineuserbioautotranslationrelayprovider", query.VariableNames);
+        Assert.All(query.VariableNames, name => Assert.StartsWith("__relay_internal__pv__", name));
+    }
+
+    [Fact]
+    public void BundleWithoutTheQueryYieldsNull()
+    {
+        var bundle = "params:{id:`abc`,metadata:{},name:`UserTweets`,operationKind:`query`,text:null}";
+        Assert.Null(XBroadcastParser.ParseQuery(bundle));
     }
 }

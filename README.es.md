@@ -169,7 +169,13 @@ Varias transmisiones simultáneas de YouTube se suman por id de transmisión. Si
 
 ### Payload de X
 
-X no tiene acceso a API aquí, así que una acción de Streamer.bot lee la página pública sin sesión iniciada. Transmite lo siguiente mediante `CPH.WebsocketBroadcastJson`:
+Una acción de Streamer.bot lee la API de invitado de X en `api.x.com`, la misma que usa el sitio web sin sesión iniciada. No necesita cuenta, cookies ni clave de API: envía el bearer público de la web de X y un token de invitado temporal.
+
+1. Busca enlaces de transmisiones en la línea de tiempo de tu perfil y revisa cada uno con `1.1/broadcasts/show.json`. Una transmisión cuenta solo si está en vivo y es tuya.
+2. Guarda el id de la transmisión en vivo en la variable global `xBroadcastId` y lo consulta directamente hasta que termine.
+3. Si X rechaza la consulta de línea de tiempo incluida, lee la nueva desde los scripts del sitio de X y reintenta una vez.
+
+Esta API no es pública oficial, así que X puede cambiarla sin aviso. La acción transmite lo siguiente mediante `CPH.WebsocketBroadcastJson`:
 
 ```json
 { "event": "x-viewers", "live": true, "viewers": 123, "broadcastId": "..." }

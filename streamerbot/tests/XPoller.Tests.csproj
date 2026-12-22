@@ -10,7 +10,10 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\x-poller\XPoller.cs;..\x-poller\compile-check\CphStub.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\x-poller\XPoller.Parser.csproj" />
-    <Content Include="..\fixtures\*.html" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\fixtures\x-*" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
