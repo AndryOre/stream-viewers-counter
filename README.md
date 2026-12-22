@@ -169,7 +169,13 @@ Several simultaneous YouTube broadcasts are summed by broadcast id. If YouTube h
 
 ### X payload
 
-X has no API access here, so a Streamer.bot action reads the public logged-out page. It broadcasts the following through `CPH.WebsocketBroadcastJson`:
+A Streamer.bot action reads X's guest API on `api.x.com`, the one the logged-out website uses. It needs no account, cookies or API key: it sends X's public web bearer and a temporary guest token.
+
+1. It finds broadcast links in your profile timeline and checks each one with `1.1/broadcasts/show.json`. A broadcast counts only if it is running and it is yours.
+2. It saves the running broadcast id in the `xBroadcastId` global variable and polls it directly until it ends.
+3. If X rejects the built-in timeline query, it reads the new one from X's website scripts and retries once.
+
+This API is not an official public one, so X can change it without notice. The action broadcasts the following through `CPH.WebsocketBroadcastJson`:
 
 ```json
 { "event": "x-viewers", "live": true, "viewers": 123, "broadcastId": "..." }
