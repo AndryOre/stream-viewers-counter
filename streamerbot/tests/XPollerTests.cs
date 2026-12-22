@@ -82,6 +82,26 @@ public class XPollerTests
     }
 
     [Fact]
+    public void OwnBroadcastIsFoundBehindAnotherUsersRunningOne()
+    {
+        const string otherId = "1OtherBroadcast";
+        var x = new FakeX
+        {
+            Timeline = request => Ok("{\"profile_user_originals_timeline\":{\"timeline\":{\"instructions\":["
+                + "{\"expanded_url\":\"https://x.com/i/broadcasts/" + otherId + "\"},"
+                + "{\"expanded_url\":\"https://x.com/i/broadcasts/" + Id + "\"}]}}}"),
+            Show = request => Ok(request.RequestUri.Query.Contains(otherId)
+                ? "{\"broadcasts\":{\"" + otherId + "\":{\"state\":\"RUNNING\",\"twitter_username\":\"jack\",\"total_watching\":\"999\"}}}"
+                : Fixture("x-show-running.json"))
+        };
+        var action = Start(x);
+        Assert.True(action.Execute());
+        Assert.Equal(new[] { LivePayload }, action.CPH.Broadcasts);
+        Assert.Equal(Id, action.CPH.Globals["xBroadcastId"]);
+        Assert.Equal(2, x.Count("show.json"));
+    }
+
+    [Fact]
     public void StoredIdIsPolledWithoutTimelineLookup()
     {
         var x = new FakeX();
